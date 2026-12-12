@@ -1,0 +1,24 @@
+# Python
+sidecar/.venv/
+sidecar/**/__pycache__/
+sidecar/**/*.pyc
+sidecar/.env
+*.egg-info/
+
+# Node
+frontend/node_modules/
+frontend/dist/
+
+# Rust / Tauri
+src-tauri/target/
+src-tauri/Cargo.lock
+
+# OS / IDE
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# Local data (never commit)
+*.db
+runtime/

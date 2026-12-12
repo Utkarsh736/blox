@@ -1,0 +1,78 @@
+"""Provider router with ordered fallback and usage recording."""
+from __future__ import annotations
+
+import logging
+from typing import Optional
+
+from .base import LLMProvider, GenerateResult
+from .ollama import OllamaProvider
+from .groq import GroqProvider
+from .openrouter import OpenRouterProvider
+from .gemini import GeminiProvider
+from app.config import get_settings
+
+logger = logging.getLogger("blox.providers")
+
+
+class ProviderRouter:
+    """Tries providers in order: Ollama → Groq → OpenRouter → Gemini."""
+
+    def __init__(self) -> None:
+        self.providers: list[LLMProvider] = [
+            OllamaProvider(),
+            GroqProvider(),
+            OpenRouterProvider(),
+            GeminiProvider(),
+        ]
+
+    async def generate(
+        self,
+        messages: list[dict[str, str]],
+        *,
+        schema: Optional[dict] = None,
+        temperature: float = 0.3,
+        max_tokens: int = 2048,
+        preferred: Optional[str] = None,
+        model: Optional[str] = None,
+    ) -> GenerateResult:
+        errors: list[str] = []
+        order = self.providers
+        if preferred:
+            preferred_list = [p for p in self.providers if p.name == preferred]
+            others = [p for p in self.providers if p.name != preferred]
+            order = preferred_list + others
+
+        for provider in order:
+            try:
+                available = await provider.is_available()
+                if not available:
+                    continue
+                result = await provider.generate(
+                    messages,
+                    schema=schema,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                    model=model,
+                )
+                return result
+            except Exception as e:
+                msg = f"{provider.name}: {type(e).__name__}: {e}"
+                logger.warning("Provider failed — %s", msg)
+                errors.append(msg)
+                continue
+
+        raise RuntimeError(
+            "All LLM providers failed. Configure at least one of: "
+            "Ollama (local), GROQ_API_KEY, OPENROUTER_API_KEY, GEMINI_API_KEY.\n"
+            + "\n".join(errors)
+        )
+
+
+_router: Optional[ProviderRouter] = None
+
+
+def get_provider() -> ProviderRouter:
+    global _router
+    if _router is None:
+        _router = ProviderRouter()
+    return _router
