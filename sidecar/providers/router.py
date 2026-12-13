@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from contextvars import ContextVar, Token
 from typing import Optional
 
 from .base import LLMProvider, GenerateResult
@@ -12,6 +13,29 @@ from .gemini import GeminiProvider
 from app.config import get_settings
 
 logger = logging.getLogger("blox.providers")
+
+# Per-request usage buffer. The DB dependency drains this before committing so
+# provider calls get persisted in the same transaction as the endpoint's writes.
+_usage_scope: ContextVar[Optional[list[dict]]] = ContextVar(
+    "blox_usage_scope", default=None
+)
+
+
+def begin_usage_scope() -> Token:
+    return _usage_scope.set([])
+
+
+def reset_usage_scope(token: Token) -> None:
+    _usage_scope.reset(token)
+
+
+def drain_usage() -> list[dict]:
+    scope = _usage_scope.get()
+    if not scope:
+        return []
+    records = list(scope)
+    scope.clear()
+    return records
 
 
 class ProviderRouter:
@@ -54,6 +78,17 @@ class ProviderRouter:
                     max_tokens=max_tokens,
                     model=model,
                 )
+                scope = _usage_scope.get()
+                if scope is not None:
+                    scope.append(
+                        {
+                            "provider": result.provider,
+                            "model": result.model,
+                            "request_type": "generate",
+                            "tokens_in": result.tokens_in,
+                            "tokens_out": result.tokens_out,
+                        }
+                    )
                 return result
             except Exception as e:
                 msg = f"{provider.name}: {type(e).__name__}: {e}"

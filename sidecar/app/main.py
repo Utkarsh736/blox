@@ -27,7 +27,12 @@ from pipeline.ingest import extract_text_from_bytes, parse_resume, parse_jd
 from pipeline.match import compute_match
 from pipeline.rewrite import tailor_resume
 from interview.engine import InterviewEngine
-from providers.router import get_provider
+from providers.router import (
+    get_provider,
+    begin_usage_scope,
+    reset_usage_scope,
+    drain_usage,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
@@ -41,7 +46,10 @@ LAUNCH_TOKEN: str = ""
 async def lifespan(app: FastAPI):
     global LAUNCH_TOKEN
     settings = get_settings()
-    LAUNCH_TOKEN = settings.launch_token or generate_launch_token()
+    # run_sidecar() already generated a token and wrote it to the runtime
+    # discovery file. Keep that exact token so the frontend can authenticate.
+    if not LAUNCH_TOKEN:
+        LAUNCH_TOKEN = settings.launch_token or generate_launch_token()
     await init_db()
     # Port is known after uvicorn binds; launcher writes runtime file.
     # For direct runs we still generate the token.
@@ -90,13 +98,18 @@ async def token_middleware(request: Request, call_next):
 # ---------- Dependencies ----------
 async def get_db():
     factory = get_session_factory()
+    usage_token = begin_usage_scope()
     async with factory() as session:
         try:
             yield session
+            for record in drain_usage():
+                await crud.record_usage(session, **record)
             await session.commit()
         except Exception:
             await session.rollback()
             raise
+        finally:
+            reset_usage_scope(usage_token)
 
 
 # ---------- Health ----------
@@ -320,8 +333,12 @@ async def run_tailor(body: TailorRequest, db: AsyncSession = Depends(get_db)):
     j = await crud.get_jd(db, body.jd_id)
     if not r or not j:
         raise HTTPException(404, "Resume or JD not found")
-    resume_data = orjson.loads(r.canonical_json) if r.canonical_json else {}
-    jd_data = orjson.loads(j.parsed_json) if j.parsed_json else {}
+    if not r.canonical_json:
+        raise HTTPException(
+            400, "Resume has no structured data yet; re-upload it or check your LLM provider."
+        )
+    resume_data = orjson.loads(r.canonical_json)
+    jd_data = orjson.loads(j.parsed_json) if j.parsed_json else {"raw": j.raw_text}
 
     t0 = time.perf_counter()
     # First match
@@ -472,7 +489,7 @@ def run_sidecar(host: str = "127.0.0.1", port: int = 0):
 
     settings = get_settings()
     global LAUNCH_TOKEN
-    LAUNCH_TOKEN = generate_launch_token()
+    LAUNCH_TOKEN = settings.launch_token or generate_launch_token()
 
     if port == 0:
         with socket.socket() as s:
