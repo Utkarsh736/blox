@@ -57,6 +57,10 @@ class InterviewEngine:
         if self._session.status not in ("setup", "ready"):
             raise ValueError(f"Cannot start from status={self._session.status}")
 
+        # Generate first so a provider failure leaves the session in setup
+        # state and the user can retry without getting stuck.
+        question = await self._generate_question(is_first=True)
+
         from sqlalchemy import update
         from db.models import InterviewSession
         await self.db.execute(
@@ -64,8 +68,6 @@ class InterviewEngine:
             .where(InterviewSession.id == self.session_id)
             .values(status="question", started_at=datetime.now(timezone.utc))
         )
-
-        question = await self._generate_question(is_first=True)
         await crud.add_message(self.db, self.session_id, "interviewer", question)
         return {
             "status": "question",

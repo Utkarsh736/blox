@@ -6,6 +6,7 @@ import time
 from contextlib import asynccontextmanager
 from typing import Optional, Any
 from pathlib import Path
+from uuid import uuid4
 
 from fastapi import FastAPI, Request, HTTPException, Depends, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
@@ -112,6 +113,18 @@ async def get_db():
             reset_usage_scope(usage_token)
 
 
+def provider_error(exc: RuntimeError) -> HTTPException:
+    """Turn a provider routing failure into an actionable local error."""
+    logger.warning("LLM request failed: %s", exc)
+    return HTTPException(
+        status_code=503,
+        detail=(
+            "No LLM provider is available. Start Ollama (a pulled model is enough) "
+            "or add GROQ_API_KEY, OPENROUTER_API_KEY, or GEMINI_API_KEY to sidecar/.env."
+        ),
+    )
+
+
 # ---------- Health ----------
 @app.get("/health")
 async def health():
@@ -175,8 +188,9 @@ async def upload_resume(
     if not raw_text.strip():
         raise HTTPException(400, "Could not extract text from file")
 
-    # Persist original file
-    dest = RESUMES_DIR / f"upload_{int(time.time())}_{file.filename or 'resume'}"
+    # Persist original file with a safe, collision-resistant name
+    safe_name = Path(file.filename or "resume.txt").name
+    dest = RESUMES_DIR / f"upload_{int(time.time())}_{uuid4().hex[:8]}_{safe_name}"
     dest.write_bytes(data)
 
     # Structured parse
@@ -343,7 +357,10 @@ async def run_tailor(body: TailorRequest, db: AsyncSession = Depends(get_db)):
     t0 = time.perf_counter()
     # First match
     match = await compute_match(resume_data, jd_data)
-    tailored = await tailor_resume(resume_data, jd_data, body.prompt, match)
+    try:
+        tailored = await tailor_resume(resume_data, jd_data, body.prompt, match)
+    except RuntimeError as e:
+        raise provider_error(e) from e
     latency = int((time.perf_counter() - t0) * 1000)
 
     profile = await crud.get_default_profile(db)
@@ -443,6 +460,8 @@ async def start_session(session_id: int, db: AsyncSession = Depends(get_db)):
         return result
     except ValueError as e:
         raise HTTPException(400, str(e))
+    except RuntimeError as e:
+        raise provider_error(e) from e
 
 
 @app.post("/api/sessions/{session_id}/answer")
@@ -453,13 +472,20 @@ async def answer_session(session_id: int, body: AnswerIn, db: AsyncSession = Dep
         return result
     except ValueError as e:
         raise HTTPException(400, str(e))
+    except RuntimeError as e:
+        raise provider_error(e) from e
 
 
 @app.post("/api/sessions/{session_id}/end")
 async def end_session(session_id: int, db: AsyncSession = Depends(get_db)):
     engine = InterviewEngine(db, session_id)
-    result = await engine.end_and_score()
-    return result
+    try:
+        result = await engine.end_and_score()
+        return result
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except RuntimeError as e:
+        raise provider_error(e) from e
 
 
 # ---------- Usage & Providers ----------

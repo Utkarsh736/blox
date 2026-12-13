@@ -1,6 +1,7 @@
 """Ollama local provider (default)."""
 from __future__ import annotations
 
+import logging
 import time
 from typing import Any, Optional
 import httpx
@@ -8,6 +9,8 @@ import orjson
 
 from .base import LLMProvider, GenerateResult
 from app.config import get_settings
+
+logger = logging.getLogger("blox.providers")
 
 
 class OllamaProvider(LLMProvider):
@@ -18,13 +21,36 @@ class OllamaProvider(LLMProvider):
         self.base = self.settings.ollama_base_url.rstrip("/")
         self.default_model = self.settings.ollama_model
 
+    async def _installed_models(self, client: httpx.AsyncClient) -> list[str]:
+        r = await client.get(f"{self.base}/api/tags")
+        r.raise_for_status()
+        data = r.json()
+        return [
+            m["name"]
+            for m in data.get("models", [])
+            if isinstance(m, dict) and isinstance(m.get("name"), str)
+        ]
+
     async def is_available(self) -> bool:
         try:
             async with httpx.AsyncClient(timeout=2.0) as client:
-                r = await client.get(f"{self.base}/api/tags")
-                return r.status_code == 200
+                return bool(await self._installed_models(client))
         except Exception:
             return False
+
+    async def _resolve_model(self, client: httpx.AsyncClient, requested: str) -> str:
+        installed = await self._installed_models(client)
+        if not installed or requested in installed:
+            return requested
+        for name in installed:
+            if name.split(":", 1)[0] == requested.split(":", 1)[0]:
+                return name
+        logger.warning(
+            "Ollama model %s is not installed; falling back to %s",
+            requested,
+            installed[0],
+        )
+        return installed[0]
 
     async def generate(
         self,
@@ -35,32 +61,33 @@ class OllamaProvider(LLMProvider):
         max_tokens: int = 2048,
         model: Optional[str] = None,
     ) -> GenerateResult:
-        model = model or self.default_model
         start = time.perf_counter()
 
-        payload: dict[str, Any] = {
-            "model": model,
-            "messages": messages,
-            "stream": False,
-            "options": {
-                "temperature": temperature,
-                "num_predict": max_tokens,
-            },
-        }
-        if schema:
-            # Ollama supports format=json; we add schema guidance in system prompt
-            payload["format"] = "json"
-            # Inject schema instruction
-            schema_str = orjson.dumps(schema).decode()
-            system = (
-                "You must respond with a valid JSON object that strictly conforms "
-                f"to this JSON Schema:\n{schema_str}\n"
-                "Do not include any text outside the JSON object."
-            )
-            messages = [{"role": "system", "content": system}] + list(messages)
-            payload["messages"] = messages
-
         async with httpx.AsyncClient(timeout=self.settings.ollama_timeout) as client:
+            model = await self._resolve_model(client, model or self.default_model)
+
+            payload: dict[str, Any] = {
+                "model": model,
+                "messages": messages,
+                "stream": False,
+                "options": {
+                    "temperature": temperature,
+                    "num_predict": max_tokens,
+                },
+            }
+            if schema:
+                # Ollama supports format=json; we add schema guidance in system prompt
+                payload["format"] = "json"
+                # Inject schema instruction
+                schema_str = orjson.dumps(schema).decode()
+                system = (
+                    "You must respond with a valid JSON object that strictly conforms "
+                    f"to this JSON Schema:\n{schema_str}\n"
+                    "Do not include any text outside the JSON object."
+                )
+                messages = [{"role": "system", "content": system}] + list(messages)
+                payload["messages"] = messages
+
             r = await client.post(f"{self.base}/api/chat", json=payload)
             r.raise_for_status()
             data = r.json()
