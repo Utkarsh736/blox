@@ -76,19 +76,34 @@ class OllamaProvider(LLMProvider):
                 },
             }
             if schema:
-                # Ollama supports format=json; we add schema guidance in system prompt
-                payload["format"] = "json"
-                # Inject schema instruction
-                schema_str = orjson.dumps(schema).decode()
-                system = (
-                    "You must respond with a valid JSON object that strictly conforms "
-                    f"to this JSON Schema:\n{schema_str}\n"
-                    "Do not include any text outside the JSON object."
-                )
-                messages = [{"role": "system", "content": system}] + list(messages)
-                payload["messages"] = messages
+                # Ollama 0.5+ accepts a JSON schema as the format, which gives
+                # constrained decoding and avoids asking the model to echo the
+                # schema back in its answer.
+                payload["format"] = schema
+                payload["messages"] = [
+                    {
+                        "role": "system",
+                        "content": "Return only a JSON object that matches the requested schema.",
+                    }
+                ] + list(messages)
 
             r = await client.post(f"{self.base}/api/chat", json=payload)
+            if schema and r.status_code in (400, 422):
+                # Older Ollama releases only understand format="json"; retry
+                # with the schema described in the system prompt.
+                schema_str = orjson.dumps(schema).decode()
+                payload["format"] = "json"
+                payload["messages"] = [
+                    {
+                        "role": "system",
+                        "content": (
+                            "You must respond with a valid JSON object that strictly "
+                            f"conforms to this JSON Schema:\n{schema_str}\n"
+                            "Do not include any text outside the JSON object."
+                        ),
+                    }
+                ] + list(messages)
+                r = await client.post(f"{self.base}/api/chat", json=payload)
             r.raise_for_status()
             data = r.json()
 
