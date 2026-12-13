@@ -86,6 +86,9 @@ app.add_middleware(
 # ---------- Auth middleware ----------
 @app.middleware("http")
 async def token_middleware(request: Request, call_next):
+    # Browsers never attach custom headers to CORS preflight requests.
+    if request.method == "OPTIONS":
+        return await call_next(request)
     if request.url.path not in ("/health", "/"):
         token = request.headers.get("X-Blox-Token") or request.query_params.get("token")
         if not token or token != LAUNCH_TOKEN:
