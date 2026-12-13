@@ -42,7 +42,11 @@ export default function ResumeStudio() {
       const res = await api.uploadResume(file);
       await refresh();
       setSelectedResume(res.id);
-      setStatus("Resume parsed");
+      setStatus(
+        res.canonical
+          ? "Resume parsed"
+          : "Resume saved, but structured parsing failed — check your LLM provider."
+      );
     } catch (err: any) {
       setStatus(err.message);
     } finally {
@@ -60,7 +64,11 @@ export default function ResumeStudio() {
       await refresh();
       setSelectedJd(res.id);
       setJdText("");
-      setStatus("JD saved");
+      setStatus(
+        res.parsed
+          ? "JD saved"
+          : "JD saved, but parsing failed — check your LLM provider."
+      );
     } catch (err: any) {
       setStatus(err.message);
     } finally {
