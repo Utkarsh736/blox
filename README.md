@@ -41,9 +41,8 @@ Tauri 2 (Rust shell)  →  React/Vite UI
 - Ubuntu 24.04+ / 26.04 LTS (or similar)
 - Python 3.12 (managed automatically by [`uv`](https://docs.astral.sh/uv/))
 - [uv](https://docs.astral.sh/uv/) for the sidecar
-- Node.js 20+
+- Node.js 20+ (the frontend dependencies include the Tauri CLI)
 - Rust toolchain (for building the Tauri shell)
-- Tauri CLI: `cargo install tauri-cli --version "^2"`
 - Optional: [Ollama](https://ollama.com) with a small model (`qwen2.5:7b` or similar)
 
 **Resource note:** Local large models need significant RAM. On constrained machines, configure free-tier API keys and leave Ollama as an optional first hop.
@@ -84,11 +83,17 @@ Open http://localhost:1420. The Vite dev server reads `runtime/sidecar.json` and
 
 ```bash
 # from repo root, after frontend deps and `uv sync` are ready
-cd src-tauri
-cargo tauri dev
+make tauri-dev
 ```
 
-The Rust shell starts the Python sidecar from `sidecar/.venv`, waits for the runtime file, and exposes the port and token to the webview through the `get_runtime` command.
+Or run the local CLI directly:
+
+```bash
+cd src-tauri
+../frontend/node_modules/.bin/tauri dev
+```
+
+The Rust shell starts the Python sidecar from `sidecar/.venv`, waits for the runtime file, and exposes the port and token to the webview through the `get_runtime` command. `make check` runs the sidecar import check, frontend build, and Rust check.
 
 **Current limitation:** packaged `deb`/AppImage builds do not yet bundle Python or the sidecar environment. Run the desktop app from the repository with `cargo tauri dev` until the sidecar is packaged.
 
