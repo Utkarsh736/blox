@@ -1,4 +1,9 @@
-"""SQLAlchemy models for Blox. Local encrypted SQLite (key via keyring or Argon2)."""
+"""SQLAlchemy models for Blox.
+
+The database is plain local SQLite protected by the data directory's
+permissions. The keyring helpers are reserved for a future SQLCipher
+migration; they are not applied to the current database.
+"""
 from __future__ import annotations
 
 from datetime import datetime, timezone

@@ -43,6 +43,7 @@ Tauri 2 (Rust shell)  →  React/Vite UI
 - [uv](https://docs.astral.sh/uv/) for the sidecar
 - Node.js 20+
 - Rust toolchain (for building the Tauri shell)
+- Tauri CLI: `cargo install tauri-cli --version "^2"`
 - Optional: [Ollama](https://ollama.com) with a small model (`qwen2.5:7b` or similar)
 
 **Resource note:** Local large models need significant RAM. On constrained machines, configure free-tier API keys and leave Ollama as an optional first hop.
@@ -77,7 +78,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:1420. For protected API routes you must supply the token (the Tauri shell does this automatically). In pure browser mode you can temporarily relax the token check or inject `window.__BLOX__ = { port, token }` from the runtime file.
+Open http://localhost:1420. The Vite dev server reads `runtime/sidecar.json` and hands the port and token to the browser UI, so protected routes work without manual setup.
 
 ### 3. Full desktop (Tauri)
 
@@ -87,14 +88,16 @@ cd src-tauri
 cargo tauri dev
 ```
 
-The Rust shell starts the Python sidecar, waits for the runtime file, and injects port + token into the webview.
+The Rust shell starts the Python sidecar from `sidecar/.venv`, waits for the runtime file, and exposes the port and token to the webview through the `get_runtime` command.
+
+**Current limitation:** packaged `deb`/AppImage builds do not yet bundle Python or the sidecar environment. Run the desktop app from the repository with `cargo tauri dev` until the sidecar is packaged.
 
 ## Environment variables
 
 | Variable | Purpose |
 |----------|---------|
 | `OLLAMA_BASE_URL` | Default `http://127.0.0.1:11434` |
-| `OLLAMA_MODEL` | Generation model |
+| `OLLAMA_MODEL` | Preferred generation model; falls back to the first installed Ollama model if missing |
 | `GROQ_API_KEY` | Free-tier Groq |
 | `OPENROUTER_API_KEY` | Free-tier OpenRouter |
 | `GEMINI_API_KEY` | Google AI Studio key |
@@ -106,7 +109,7 @@ Keys never leave the sidecar process and are never sent to the frontend.
 
 ```
 ~/.local/share/blox/
-├── blox.db              # SQLite (key managed via keyring / local file)
+├── blox.db              # plain local SQLite (encryption is not implemented yet)
 ├── runtime/sidecar.json # ephemeral port + token
 ├── resumes/             # uploaded originals
 └── audio/               # future voice cache
@@ -114,9 +117,10 @@ Keys never leave the sidecar process and are never sent to the frontend.
 
 ## Provider fallback rules
 
-1. Try Ollama first (if reachable).
-2. On failure / timeout / 429 / 5xx → next provider in order.
-3. Usage is recorded in the local `api_usage` table.
+1. Try Ollama first (if reachable and at least one model is installed).
+2. Use `OLLAMA_MODEL` when present; otherwise fall back to the first installed model.
+3. On failure / timeout / 429 / 5xx → next provider in order.
+4. Usage is recorded in the local `api_usage` table.
 
 ## Voice (planned)
 
