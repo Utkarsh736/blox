@@ -45,8 +45,11 @@ export default function App() {
           <h1 className="text-2xl font-semibold">Blox</h1>
           <p className="text-muted-foreground">{error}</p>
           <p className="text-sm text-muted-foreground">
-            Run: <code className="bg-muted px-2 py-1 rounded">python run.py</code> inside{" "}
-            <code className="bg-muted px-1 rounded">sidecar/</code>
+            Run:{" "}
+            <code className="bg-muted px-2 py-1 rounded">
+              uv run python run.py --port 8765
+            </code>{" "}
+            inside <code className="bg-muted px-1 rounded">sidecar/</code>
           </p>
           <button
             onClick={() => {

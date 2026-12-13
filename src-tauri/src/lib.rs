@@ -1,6 +1,7 @@
 use serde::Serialize;
 use std::fs;
-use std::path::PathBuf;
+use std::fs::OpenOptions;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use tauri::Manager;
@@ -25,8 +26,17 @@ fn runtime_path() -> PathBuf {
     data_dir().join("runtime").join("sidecar.json")
 }
 
-fn find_python() -> String {
-    // Prefer python3 from PATH
+fn find_python(sidecar_dir: &Path) -> String {
+    // Prefer the uv-managed virtualenv so the sidecar gets its installed deps.
+    let venv_python = sidecar_dir.join(".venv").join("bin").join("python");
+    if venv_python.exists() {
+        return venv_python.to_string_lossy().into_owned();
+    }
+    if let Ok(python) = std::env::var("BLOX_PYTHON") {
+        if Command::new(&python).arg("--version").output().is_ok() {
+            return python;
+        }
+    }
     if Command::new("python3").arg("--version").output().is_ok() {
         return "python3".into();
     }
@@ -71,16 +81,35 @@ fn spawn_sidecar(app: &tauri::AppHandle) -> Result<RuntimeInfo, String> {
     }
     let _ = fs::remove_file(&rt);
 
-    let python = find_python();
-    let mut child = Command::new(&python)
+    let python = find_python(&sidecar_dir);
+    let log_path = data_dir().join("runtime").join("sidecar.log");
+    let log_file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&log_path)
+        .ok();
+
+    let mut command = Command::new(&python);
+    command
         .arg("run.py")
         .arg("--host")
         .arg("127.0.0.1")
         .arg("--port")
         .arg("0")
-        .current_dir(&sidecar_dir)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .current_dir(&sidecar_dir);
+
+    // Send output to a log file so a full pipe can never block the sidecar.
+    match log_file {
+        Some(file) => {
+            let stderr = file.try_clone().map(Stdio::from).unwrap_or_else(|_| Stdio::null());
+            command.stdout(Stdio::from(file)).stderr(stderr);
+        }
+        None => {
+            command.stdout(Stdio::null()).stderr(Stdio::null());
+        }
+    }
+
+    let mut child = command
         .spawn()
         .map_err(|e| format!("Failed to spawn sidecar: {e}"))?;
 

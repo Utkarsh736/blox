@@ -47,10 +47,23 @@ export function configureApi(port: number, launchToken: string) {
   token = launchToken;
 }
 
-/** Dev fallback: try common ports or env. */
+/** Dev fallback: read the runtime file via the Vite middleware, then try ports. */
 export async function discoverSidecar(): Promise<boolean> {
   // In Tauri the Rust side reads ~/.local/share/blox/runtime/sidecar.json
-  // and calls configureApi. For pure browser dev we poll a default.
+  // and calls configureApi. In browser dev the Vite server exposes the same file.
+  try {
+    const r = await fetch("/__blox__", { signal: AbortSignal.timeout(800) });
+    if (r.ok) {
+      const info = await r.json();
+      if (info.port && info.token) {
+        configureApi(info.port, info.token);
+        return true;
+      }
+    }
+  } catch {
+    /* not running under Vite */
+  }
+
   const tryPorts = [8765, 8000, 8080];
   for (const p of tryPorts) {
     try {
