@@ -6,7 +6,7 @@ import orjson
 from copy import deepcopy
 
 from providers.router import get_provider
-from .ingest import ResumeSchema, RESUME_JSON_SCHEMA
+from .ingest import RESUME_JSON_SCHEMA, validate_resume_dict
 
 
 async def tailor_resume(
@@ -52,8 +52,11 @@ async def tailor_resume(
     )
     if not isinstance(draft_result.content, dict):
         return deepcopy(resume)
-
-    tailored = draft_result.content
+    try:
+        tailored = validate_resume_dict(draft_result.content)
+    except Exception:
+        # A malformed draft must never replace the candidate's real resume.
+        return deepcopy(resume)
 
     # Critique pass (guardrails)
     system_crit = (
@@ -91,7 +94,10 @@ async def tailor_resume(
                 # Prefer the safe_resume if provided, else fall back to original
                 safe = crit.content.get("safe_resume")
                 if isinstance(safe, dict) and safe:
-                    return safe
+                    try:
+                        return validate_resume_dict(safe)
+                    except Exception:
+                        return deepcopy(resume)
                 return deepcopy(resume)
     except Exception:
         pass  # keep draft on critique failure

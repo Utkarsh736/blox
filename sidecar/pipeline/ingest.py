@@ -3,10 +3,13 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any, Optional
+import logging
 import orjson
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from providers.router import get_provider
+
+logger = logging.getLogger("blox.pipeline")
 
 
 # ---------- Schemas ----------
@@ -52,6 +55,32 @@ class JDSchema(BaseModel):
 
 RESUME_JSON_SCHEMA = ResumeSchema.model_json_schema()
 JD_JSON_SCHEMA = JDSchema.model_json_schema()
+
+RESUME_CONTENT_FIELDS = ("contact", "summary", "experience", "education", "skills", "projects")
+JD_CONTENT_FIELDS = (
+    "title",
+    "company",
+    "required_skills",
+    "preferred_skills",
+    "responsibilities",
+    "keywords",
+    "seniority",
+)
+
+
+def validate_resume_dict(data: dict[str, Any]) -> dict[str, Any]:
+    """Validate LLM output; reject schema echoes or empty shells."""
+    parsed = ResumeSchema.model_validate(data).model_dump()
+    if not any(parsed.get(key) for key in RESUME_CONTENT_FIELDS):
+        raise ValueError("LLM returned no usable resume fields")
+    return parsed
+
+
+def validate_jd_dict(data: dict[str, Any]) -> dict[str, Any]:
+    parsed = JDSchema.model_validate(data).model_dump()
+    if not any(parsed.get(key) for key in JD_CONTENT_FIELDS):
+        raise ValueError("LLM returned no usable job-description fields")
+    return parsed
 
 
 # ---------- Text extraction ----------
@@ -111,9 +140,13 @@ async def parse_resume(raw_text: str) -> dict[str, Any]:
         temperature=0.1,
         max_tokens=3000,
     )
-    if isinstance(result.content, dict):
-        return result.content
-    return ResumeSchema().model_dump()
+    if not isinstance(result.content, dict):
+        raise ValueError("LLM did not return a JSON object for the resume")
+    try:
+        return validate_resume_dict(result.content)
+    except (ValidationError, ValueError) as e:
+        logger.warning("Resume parse output rejected: %s", e)
+        raise ValueError("LLM returned an invalid resume structure") from e
 
 
 async def parse_jd(raw_text: str) -> dict[str, Any]:
@@ -134,6 +167,10 @@ async def parse_jd(raw_text: str) -> dict[str, Any]:
         temperature=0.1,
         max_tokens=2000,
     )
-    if isinstance(result.content, dict):
-        return result.content
-    return JDSchema().model_dump()
+    if not isinstance(result.content, dict):
+        raise ValueError("LLM did not return a JSON object for the job description")
+    try:
+        return validate_jd_dict(result.content)
+    except (ValidationError, ValueError) as e:
+        logger.warning("JD parse output rejected: %s", e)
+        raise ValueError("LLM returned an invalid job-description structure") from e

@@ -52,11 +52,13 @@ def skill_overlap(
 
 def extract_bullets(resume: dict) -> list[str]:
     bullets = []
-    for exp in resume.get("experience", []):
-        bullets.extend(exp.get("bullets", []))
-    for proj in resume.get("projects", []):
-        bullets.extend(proj.get("bullets", []))
-    return [b for b in bullets if b and len(b.strip()) > 10]
+    for exp in resume.get("experience", []) or []:
+        if isinstance(exp, dict):
+            bullets.extend(exp.get("bullets", []) or [])
+    for proj in resume.get("projects", []) or []:
+        if isinstance(proj, dict):
+            bullets.extend(proj.get("bullets", []) or [])
+    return [b for b in bullets if isinstance(b, str) and len(b.strip()) > 10]
 
 
 async def compute_match(
@@ -64,27 +66,34 @@ async def compute_match(
     jd: dict[str, Any],
 ) -> dict[str, Any]:
     """Return match_json with deterministic scores + optional LLM narrative."""
-    resume_skills = resume.get("skills", []) or []
+    resume_skills = [
+        s for s in (resume.get("skills", []) or []) if isinstance(s, str)
+    ]
     # also pull skills from experience titles / bullets if empty
     if not resume_skills:
-        for exp in resume.get("experience", []):
-            resume_skills.append(exp.get("title", ""))
+        for exp in resume.get("experience", []) or []:
+            if isinstance(exp, dict) and exp.get("title"):
+                resume_skills.append(exp["title"])
 
-    skill = skill_overlap(
-        resume_skills,
-        jd.get("required_skills", []) or [],
-        jd.get("preferred_skills", []) or [],
-    )
+    required = [s for s in (jd.get("required_skills", []) or []) if isinstance(s, str)]
+    preferred = [s for s in (jd.get("preferred_skills", []) or []) if isinstance(s, str)]
+    skill = skill_overlap(resume_skills, required, preferred)
 
     bullets = extract_bullets(resume)
-    responsibilities = jd.get("responsibilities", []) or []
+    responsibilities = [
+        r for r in (jd.get("responsibilities", []) or []) if isinstance(r, str)
+    ]
 
     # Lightweight semantic proxy without heavy embeddings: keyword overlap
     def keyword_hits(text: str, keywords: list[str]) -> int:
         t = text.lower()
         return sum(1 for k in keywords if k.lower() in t)
 
-    keywords = jd.get("keywords", []) or jd.get("required_skills", []) or []
+    keywords = [
+        k
+        for k in (jd.get("keywords", []) or jd.get("required_skills", []) or [])
+        if isinstance(k, str)
+    ]
     scored_bullets = sorted(
         ((keyword_hits(b, keywords), b) for b in bullets),
         key=lambda x: -x[0],
