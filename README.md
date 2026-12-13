@@ -39,7 +39,8 @@ Tauri 2 (Rust shell)  →  React/Vite UI
 ## Requirements
 
 - Ubuntu 24.04+ / 26.04 LTS (or similar)
-- Python 3.12+
+- Python 3.12 (managed automatically by [`uv`](https://docs.astral.sh/uv/))
+- [uv](https://docs.astral.sh/uv/) for the sidecar
 - Node.js 20+
 - Rust toolchain (for building the Tauri shell)
 - Optional: [Ollama](https://ollama.com) with a small model (`qwen2.5:7b` or similar)
@@ -52,14 +53,18 @@ Tauri 2 (Rust shell)  →  React/Vite UI
 
 ```bash
 cd sidecar
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+uv sync
 
 cp .env.example .env
 # Edit .env — add GROQ_API_KEY / OPENROUTER_API_KEY / GEMINI_API_KEY as desired
 
-python run.py --port 8765
+uv run python run.py --port 8765
+```
+
+`uv sync` installs the lightweight core only. Embedding/voice extras are optional:
+
+```bash
+uv sync --extra ml
 ```
 
 The process writes `~/.local/share/blox/runtime/sidecar.json` containing the port and launch token.
@@ -77,7 +82,7 @@ Open http://localhost:1420. For protected API routes you must supply the token (
 ### 3. Full desktop (Tauri)
 
 ```bash
-# from repo root, after frontend deps and sidecar venv are ready
+# from repo root, after frontend deps and `uv sync` are ready
 cd src-tauri
 cargo tauri dev
 ```

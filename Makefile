@@ -1,10 +1,10 @@
-.PHONY: sidecar-venv sidecar frontend-install frontend-dev tauri-dev
+.PHONY: sidecar-setup sidecar frontend-install frontend-dev tauri-dev
 
-sidecar-venv:
-	cd sidecar && python3 -m venv .venv && . .venv/bin/activate && pip install -U pip && pip install -r requirements.txt
+sidecar-setup:
+	cd sidecar && uv sync
 
 sidecar:
-	cd sidecar && . .venv/bin/activate && python run.py --port 8765
+	cd sidecar && uv run python run.py --port 8765
 
 frontend-install:
 	cd frontend && npm install
