@@ -31,6 +31,8 @@ def main() -> None:
         str(DIST),
         "--workpath",
         str(WORK),
+        "--specpath",
+        str(WORK),
         "--paths",
         str(ROOT),
         "--collect-all",
@@ -39,6 +41,8 @@ def main() -> None:
         "keyring",
         "--collect-all",
         "uvicorn",
+        "--collect-all",
+        "aiosqlite",
         str(ROOT / "run.py"),
     ]
     subprocess.run(command, cwd=ROOT, check=True)
@@ -46,6 +50,8 @@ def main() -> None:
         raise SystemExit(f"PyInstaller did not create {output / executable}")
     TAURI_RESOURCES.mkdir(parents=True, exist_ok=True)
     for item in TAURI_RESOURCES.iterdir():
+        if item.name == ".keep":
+            continue
         if item.is_dir():
             shutil.rmtree(item)
         else:

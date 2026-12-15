@@ -2,6 +2,7 @@
 sidecar/.venv/
 sidecar/build/
 sidecar/dist/
+sidecar/*.spec
 sidecar/**/__pycache__/
 sidecar/**/*.pyc
 sidecar/.env
@@ -15,6 +16,7 @@ frontend/dist/
 # Rust / Tauri
 src-tauri/target/
 src-tauri/gen/
+src-tauri/resources/sidecar/*
 
 # OS / IDE
 .DS_Store
