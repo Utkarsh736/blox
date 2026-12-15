@@ -36,13 +36,14 @@ Tauri 2 (Rust shell)  →  React/Vite UI
                          Ollama → Groq → OpenRouter → Gemini
 ```
 
-## Requirements
+## Build requirements
 
 - Ubuntu 24.04+ / 26.04 LTS (or similar)
 - Python 3.12 (managed automatically by [`uv`](https://docs.astral.sh/uv/))
 - [uv](https://docs.astral.sh/uv/) for the sidecar
 - Node.js 20+ (the frontend dependencies include the Tauri CLI)
 - Rust toolchain (for building the Tauri shell)
+- PyInstaller (installed automatically by the Tauri packaging hook)
 - Optional: [Ollama](https://ollama.com) with a small model (`qwen2.5:7b` or similar)
 
 **Resource note:** Local large models need significant RAM. On constrained machines, configure free-tier API keys and leave Ollama as an optional first hop.
@@ -95,7 +96,9 @@ cd src-tauri
 
 The Rust shell starts the Python sidecar from `sidecar/.venv`, waits for the runtime file, and exposes the port and token to the webview through the `get_runtime` command. `make check` runs the sidecar import check, frontend build, and Rust check.
 
-**Current limitation:** packaged `deb`/AppImage builds do not yet bundle Python or the sidecar environment. Run the desktop app from the repository with `cargo tauri dev` until the sidecar is packaged.
+`tauri build` creates a standalone sidecar runtime with PyInstaller before producing the `deb` and AppImage. The resulting installers include the Python runtime and sidecar dependencies; users do not need Python, `uv`, Node.js, or Rust installed. Developers still need `uv`, Node.js, and Rust to build the app. Build each package on its target OS and architecture. On Linux, build on the oldest distribution release you intend to support because system library compatibility can limit packages built on newer releases. The AppImage also requires WebKitGTK 4.1 and GTK 3 on the host; the `.deb` declares those runtime dependencies for the package manager.
+
+If desktop startup fails, Blox shows the sidecar launch error. The detailed sidecar log is stored at `~/.local/share/blox/runtime/sidecar.log`.
 
 ## Environment variables
 

@@ -7,7 +7,8 @@
     "frontendDist": "../frontend/dist",
     "devUrl": "http://localhost:1420",
     "beforeDevCommand": "npm --prefix frontend run dev",
-    "beforeBuildCommand": "npm --prefix frontend run build"
+    "beforeBuildCommand": "npm --prefix frontend run build",
+    "beforeBundleCommand": "uv run --project ../sidecar --group packaging python ../sidecar/package.py"
   },
   "app": {
     "windows": [
@@ -27,6 +28,9 @@
   "bundle": {
     "active": true,
     "targets": ["deb", "appimage"],
+    "resources": {
+      "../sidecar/dist/blox-sidecar/": "sidecar/"
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -36,7 +40,7 @@
     ],
     "linux": {
       "deb": {
-        "depends": []
+        "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0"]
       }
     }
   },

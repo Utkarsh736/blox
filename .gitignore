@@ -1,5 +1,7 @@
 # Python
 sidecar/.venv/
+sidecar/build/
+sidecar/dist/
 sidecar/**/__pycache__/
 sidecar/**/*.pyc
 sidecar/.env
