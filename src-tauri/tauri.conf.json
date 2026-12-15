@@ -7,7 +7,7 @@
     "frontendDist": "../frontend/dist",
     "devUrl": "http://localhost:1420",
     "beforeDevCommand": "npm --prefix frontend run dev",
-    "beforeBuildCommand": "cd ../sidecar && uv run --group packaging python package.py && cd ../frontend && npm run build"
+    "beforeBuildCommand": "cd sidecar && uv run --group packaging python package.py && cd ../frontend && npm run build"
   },
   "app": {
     "windows": [
