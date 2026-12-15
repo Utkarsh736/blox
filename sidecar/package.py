@@ -10,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 DIST = ROOT / "dist"
 WORK = ROOT / "build" / "pyinstaller"
+TAURI_RESOURCES = ROOT.parent / "src-tauri" / "resources" / "sidecar"
 
 
 def main() -> None:
@@ -43,7 +44,14 @@ def main() -> None:
     subprocess.run(command, cwd=ROOT, check=True)
     if not (output / executable).is_file():
         raise SystemExit(f"PyInstaller did not create {output / executable}")
-    print(f"Built desktop sidecar at {output}")
+    TAURI_RESOURCES.mkdir(parents=True, exist_ok=True)
+    for item in TAURI_RESOURCES.iterdir():
+        if item.is_dir():
+            shutil.rmtree(item)
+        else:
+            item.unlink()
+    shutil.copytree(output, TAURI_RESOURCES, dirs_exist_ok=True)
+    print(f"Built desktop sidecar at {TAURI_RESOURCES}")
 
 
 if __name__ == "__main__":
