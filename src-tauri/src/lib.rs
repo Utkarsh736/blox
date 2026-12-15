@@ -10,6 +10,8 @@ struct SidecarState {
     child: Mutex<Option<Child>>,
 }
 
+struct RuntimeState(Result<RuntimeInfo, String>);
+
 #[derive(Serialize, Clone)]
 struct RuntimeInfo {
     port: u16,
@@ -44,14 +46,19 @@ fn find_python(sidecar_dir: &Path) -> String {
 }
 
 fn spawn_sidecar(app: &tauri::AppHandle) -> Result<RuntimeInfo, String> {
-    let resource_dir = app
-        .path()
-        .resource_dir()
-        .map_err(|e| e.to_string())?;
+    let resource_dir = app.path().resource_dir().map_err(|e| e.to_string())?;
 
-    // In dev, sidecar lives next to the project; in prod it may be bundled
+    // Installed bundles include a standalone sidecar. Development continues
+    // to use the project-local uv environment or a system Python.
     let mut sidecar_dir = resource_dir.join("sidecar");
-    if !sidecar_dir.exists() {
+    let executable_name = if cfg!(windows) {
+        "blox-sidecar.exe"
+    } else {
+        "blox-sidecar"
+    };
+    let bundled_executable = sidecar_dir.join(executable_name);
+    let is_bundled = bundled_executable.is_file();
+    if !is_bundled {
         // Dev fallback: walk up from CWD
         let cwd = std::env::current_dir().unwrap_or_default();
         for candidate in [
@@ -67,9 +74,11 @@ fn spawn_sidecar(app: &tauri::AppHandle) -> Result<RuntimeInfo, String> {
     }
 
     let run_py = sidecar_dir.join("run.py");
-    if !run_py.exists() {
+    let bundled_executable = sidecar_dir.join(executable_name);
+    let is_bundled = bundled_executable.is_file();
+    if !is_bundled && !run_py.exists() {
         return Err(format!(
-            "Sidecar not found at {:?}. Ensure the Python sidecar is present.",
+            "Blox could not find its sidecar at {:?}. Reinstall the app or follow the developer setup in the README.",
             run_py
         ));
     }
@@ -81,7 +90,6 @@ fn spawn_sidecar(app: &tauri::AppHandle) -> Result<RuntimeInfo, String> {
     }
     let _ = fs::remove_file(&rt);
 
-    let python = find_python(&sidecar_dir);
     let log_path = data_dir().join("runtime").join("sidecar.log");
     let log_file = OpenOptions::new()
         .create(true)
@@ -89,9 +97,15 @@ fn spawn_sidecar(app: &tauri::AppHandle) -> Result<RuntimeInfo, String> {
         .open(&log_path)
         .ok();
 
-    let mut command = Command::new(&python);
+    let mut command = if is_bundled {
+        Command::new(&bundled_executable)
+    } else {
+        let python = find_python(&sidecar_dir);
+        let mut cmd = Command::new(python);
+        cmd.arg("run.py");
+        cmd
+    };
     command
-        .arg("run.py")
         .arg("--host")
         .arg("127.0.0.1")
         .arg("--port")
@@ -101,7 +115,10 @@ fn spawn_sidecar(app: &tauri::AppHandle) -> Result<RuntimeInfo, String> {
     // Send output to a log file so a full pipe can never block the sidecar.
     match log_file {
         Some(file) => {
-            let stderr = file.try_clone().map(Stdio::from).unwrap_or_else(|_| Stdio::null());
+            let stderr = file
+                .try_clone()
+                .map(Stdio::from)
+                .unwrap_or_else(|_| Stdio::null());
             command.stdout(Stdio::from(file)).stderr(stderr);
         }
         None => {
@@ -109,17 +126,25 @@ fn spawn_sidecar(app: &tauri::AppHandle) -> Result<RuntimeInfo, String> {
         }
     }
 
-    let mut child = command
-        .spawn()
-        .map_err(|e| format!("Failed to spawn sidecar: {e}"))?;
+    let mut child = command.spawn().map_err(|e| {
+        format!(
+            "Could not start Blox's sidecar ({e}). See {} for details.",
+            log_path.display()
+        )
+    })?;
 
     // Poll for runtime file (up to ~15s)
     for _ in 0..30 {
         std::thread::sleep(std::time::Duration::from_millis(500));
         if rt.exists() {
-            let content = fs::read_to_string(&rt).map_err(|e| e.to_string())?;
-            let v: serde_json::Value =
-                serde_json::from_str(&content).map_err(|e| e.to_string())?;
+            let content = match fs::read_to_string(&rt) {
+                Ok(content) => content,
+                Err(_) => continue,
+            };
+            let v: serde_json::Value = match serde_json::from_str(&content) {
+                Ok(value) => value,
+                Err(_) => continue,
+            };
             let port = v["port"].as_u64().unwrap_or(0) as u16;
             let token = v["token"].as_str().unwrap_or("").to_string();
             if port > 0 && !token.is_empty() {
@@ -135,19 +160,25 @@ fn spawn_sidecar(app: &tauri::AppHandle) -> Result<RuntimeInfo, String> {
         }
         // Check if process died
         if let Ok(Some(status)) = child.try_wait() {
-            return Err(format!("Sidecar exited early: {status}"));
+            let _ = fs::remove_file(&rt);
+            return Err(format!(
+                "Blox's sidecar exited during startup ({status}). See {} for details.",
+                log_path.display()
+            ));
         }
     }
     let _ = child.kill();
-    Err("Timed out waiting for sidecar runtime file".into())
+    let _ = child.wait();
+    let _ = fs::remove_file(&rt);
+    Err(format!(
+        "Blox's sidecar did not become ready within 15 seconds. See {} for details.",
+        log_path.display()
+    ))
 }
 
 #[tauri::command]
-fn get_runtime(state: tauri::State<'_, Option<RuntimeInfo>>) -> Result<RuntimeInfo, String> {
-    state
-        .inner()
-        .clone()
-        .ok_or_else(|| "Sidecar not started".into())
+fn get_runtime(state: tauri::State<'_, RuntimeState>) -> Result<RuntimeInfo, String> {
+    state.inner().0.clone()
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -158,15 +189,11 @@ pub fn run() {
             child: Mutex::new(None),
         })
         .setup(|app| {
-            match spawn_sidecar(app.handle()) {
-                Ok(info) => {
-                    app.manage(Some(info));
-                }
-                Err(e) => {
-                    eprintln!("[blox] sidecar start failed: {e}");
-                    app.manage(None::<RuntimeInfo>);
-                }
+            let runtime = spawn_sidecar(app.handle());
+            if let Err(error) = &runtime {
+                eprintln!("[blox] sidecar start failed: {error}");
             }
+            app.manage(RuntimeState(runtime));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![get_runtime])

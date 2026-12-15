@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { api, configureApi, discoverSidecar } from "./lib/api";
 import ResumeStudio from "./components/ResumeStudio";
 import InterviewGym from "./components/InterviewGym";
@@ -14,24 +14,21 @@ export default function App() {
 
   const init = useCallback(async () => {
     try {
-      // A packaged shell may inject the runtime directly. Otherwise ask the
-      // Tauri command, then fall back to the Vite dev endpoint or common ports.
+      // Packaged and development desktop shells report startup errors directly.
+      // Browser development discovers the sidecar through Vite or common ports.
       const injected = (window as any).__BLOX__;
       if (injected?.port && injected?.token) {
         configureApi(injected.port, injected.token);
       } else {
-        let runtime: { port: number; token: string } | null = null;
-        try {
-          runtime = await invoke<{ port: number; token: string }>("get_runtime");
-        } catch {
-          // Not running inside Tauri (plain browser dev).
-        }
-        if (runtime?.port && runtime?.token) {
+        if (isTauri()) {
+          const runtime = await invoke<{ port: number; token: string }>("get_runtime");
           configureApi(runtime.port, runtime.token);
         } else {
           const found = await discoverSidecar();
           if (!found) {
-            setError("Sidecar not reachable. Start the Python sidecar first.");
+            setError(
+              "Sidecar not reachable. Start it using the browser development instructions in the README."
+            );
             return;
           }
         }
@@ -55,13 +52,12 @@ export default function App() {
         <div className="max-w-md text-center space-y-4">
           <h1 className="text-2xl font-semibold">Blox</h1>
           <p className="text-muted-foreground">{error}</p>
-          <p className="text-sm text-muted-foreground">
-            Run:{" "}
-            <code className="bg-muted px-2 py-1 rounded">
-              uv run python run.py --port 8765
-            </code>{" "}
-            inside <code className="bg-muted px-1 rounded">sidecar/</code>
-          </p>
+          {!isTauri() && (
+            <p className="text-sm text-muted-foreground">
+              Run <code className="bg-muted px-1 rounded">uv run python run.py --port 8765</code>{" "}
+              inside <code className="bg-muted px-1 rounded">sidecar/</code>.
+            </p>
+          )}
           <button
             onClick={() => {
               setError(null);
