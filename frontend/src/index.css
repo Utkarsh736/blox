@@ -3,15 +3,31 @@
 @tailwind utilities;
 
 :root {
-  --background: 222 20% 7%;
-  --foreground: 210 20% 96%;
-  --muted: 220 15% 14%;
-  --muted-foreground: 215 12% 60%;
-  --primary: 217 91% 60%;
-  --primary-foreground: 210 40% 98%;
-  --accent: 220 15% 18%;
-  --card: 220 16% 11%;
-  --border: 220 14% 20%;
+  color-scheme: light;
+  --background: 42 31% 95%;
+  --foreground: 32 12% 17%;
+  --muted: 40 20% 91%;
+  --muted-foreground: 30 7% 40%;
+  --primary: 91 17% 37%;
+  --primary-foreground: 45 40% 98%;
+  --accent: 39 24% 87%;
+  --card: 42 35% 98%;
+  --border: 36 15% 82%;
+  --focus: 91 26% 40%;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: 220 13% 12%;
+  --foreground: 40 18% 92%;
+  --muted: 220 11% 18%;
+  --muted-foreground: 215 8% 68%;
+  --primary: 88 24% 57%;
+  --primary-foreground: 220 13% 12%;
+  --accent: 220 10% 23%;
+  --card: 220 12% 15%;
+  --border: 220 9% 27%;
+  --focus: 88 34% 65%;
 }
 
 * {
@@ -21,9 +37,83 @@
 body {
   margin: 0;
   min-height: 100vh;
-  font-family: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   background: hsl(var(--background));
   color: hsl(var(--foreground));
+  font-size: 14px;
+  line-height: 1.45;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+button,
+select,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+select option {
+  color: hsl(var(--foreground));
+  background: hsl(var(--card));
+}
+
+:focus-visible {
+  outline: 2px solid hsl(var(--focus));
+  outline-offset: 2px;
+}
+
+.app-header {
+  background: hsl(var(--card));
+}
+
+.brand-mark {
+  color: hsl(var(--primary));
+  font-size: 17px;
+  letter-spacing: -0.045em;
+}
+
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 8px;
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+}
+
+.theme-toggle:hover {
+  background: hsl(var(--accent));
+}
+
+.interview-select {
+  min-width: 122px;
+  height: 38px;
+  padding: 0 32px 0 11px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 7px;
+  background-color: hsl(var(--card));
+  color: hsl(var(--foreground));
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.interview-select:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid hsl(var(--focus));
+  outline-offset: 1px;
 }
 
 /* Scrollbar */
