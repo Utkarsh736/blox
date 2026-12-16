@@ -138,7 +138,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="h-screen flex flex-col overflow-hidden">
       <header className="app-header border-b border-border px-4 h-14 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-6">
           <span className="brand-mark font-semibold tracking-tight">blox</span>
@@ -188,7 +188,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="flex-1 overflow-hidden">
+      <main className="flex-1 min-h-0 overflow-hidden">
         {tab === "resume" ? <ResumeStudio /> : <InterviewGym />}
       </main>
     </div>

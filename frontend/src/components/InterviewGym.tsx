@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { api, SessionSummary, ResumeSummary, JDSummary } from "../lib/api";
-import { ChevronDown, ChevronRight, Clock3, MessageSquare, Plus, Send, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Clock3, MessageSquare, Mic, Plus, Send, Trash2 } from "lucide-react";
 
 const ROUNDS = ["hr", "technical", "coding", "system_design"] as const;
 const DIFFS = ["easy", "medium", "hard"] as const;
@@ -174,13 +174,13 @@ export default function InterviewGym() {
           </section>}
         </div>
 
-        <div className="composer-wrap">
+        {(canAnswer || (activeId && status === "completed")) && <div className="composer-wrap">
           {status && status !== "question" && status !== "follow_up" && status !== "completed" && !busy && <div className="conversation-status">{status}</div>}
           {canAnswer ? <div className="composer">
             <textarea ref={answerRef} value={answer} onChange={(e) => setAnswer(e.target.value)} onKeyDown={onKeyDown} rows={2} placeholder="Write your answer…" disabled={busy} aria-label="Your answer" />
-            <div className="composer-footer"><span>Ctrl + Enter to send</span><button className="send-button" onClick={submitAnswer} disabled={busy || !answer.trim()}><span>Send answer</span><Send size={15} /></button></div>
+            <div className="composer-footer"><span>Ctrl + Enter to send</span><div className="composer-actions"><button className="voice-button" type="button" disabled title="Voice input is coming soon" aria-label="Voice input is coming soon"><Mic size={17} /></button><button className="send-button" onClick={submitAnswer} disabled={busy || !answer.trim()} aria-label="Send answer" title="Send answer"><Send size={16} /></button></div></div>
           </div> : activeId && status === "completed" ? <div className="round-complete"><Clock3 size={16} /> Interview complete. Review your feedback above or start another round.</div> : null}
-        </div>
+        </div>}
       </section>
     </div>
   );
