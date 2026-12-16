@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { api, ResumeSummary, JDSummary } from "../lib/api";
+import { Trash2 } from "lucide-react";
 
 export default function ResumeStudio() {
   const [resumes, setResumes] = useState<ResumeSummary[]>([]);
@@ -109,6 +110,28 @@ export default function ResumeStudio() {
     }
   };
 
+  const onDeleteResume = async (resume: ResumeSummary) => {
+    const label = resume.source_filename || `Resume #${resume.id}`;
+    if (!window.confirm(`Delete ${label} and any tailored versions? Interview links and saved tailoring results that use it will also be removed.`)) return;
+    try {
+      await api.deleteResume(resume.id);
+      setSelectedResume(null); setResumeDetail(null); setTailored(null); setMatch(null);
+      await refresh();
+      setStatus("Resume deleted");
+    } catch (error: any) { setStatus(error.message); }
+  };
+
+  const onDeleteJd = async (jd: JDSummary) => {
+    const label = jd.title || jd.company || `Job description #${jd.id}`;
+    if (!window.confirm(`Delete ${label}? Interview links and saved tailoring results that use it will also be removed.`)) return;
+    try {
+      await api.deleteJd(jd.id);
+      setSelectedJd(null); setMatch(null); setTailored(null);
+      await refresh();
+      setStatus("Job description deleted");
+    } catch (error: any) { setStatus(error.message); }
+  };
+
   return (
     <div className="h-full flex">
       {/* Sidebar */}
@@ -117,7 +140,7 @@ export default function ResumeStudio() {
           <div className="text-xs font-medium text-muted-foreground mb-2">Resumes</div>
           <ul className="space-y-1">
             {resumes.map((r) => (
-              <li key={r.id}>
+              <li key={r.id} className="saved-item-row">
                 <button
                   onClick={() => setSelectedResume(r.id)}
                   className={`w-full text-left text-sm px-2 py-1.5 rounded truncate ${
@@ -129,6 +152,7 @@ export default function ResumeStudio() {
                   </span>
                   {r.source_filename || `Resume #${r.id}`}
                 </button>
+                <button className="saved-item-delete" title="Delete resume" aria-label={`Delete ${r.source_filename || `resume ${r.id}`}`} onClick={() => onDeleteResume(r)}><Trash2 size={14} /></button>
               </li>
             ))}
           </ul>
@@ -152,7 +176,7 @@ export default function ResumeStudio() {
           <div className="text-xs font-medium text-muted-foreground mb-2">Job Descriptions</div>
           <ul className="space-y-1">
             {jds.map((j) => (
-              <li key={j.id}>
+              <li key={j.id} className="saved-item-row">
                 <button
                   onClick={() => setSelectedJd(j.id)}
                   className={`w-full text-left text-sm px-2 py-1.5 rounded truncate ${
@@ -161,6 +185,7 @@ export default function ResumeStudio() {
                 >
                   {j.title || j.company || `JD #${j.id}`}
                 </button>
+                <button className="saved-item-delete" title="Delete job description" aria-label={`Delete ${j.title || j.company || `job description ${j.id}`}`} onClick={() => onDeleteJd(j)}><Trash2 size={14} /></button>
               </li>
             ))}
           </ul>

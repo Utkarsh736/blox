@@ -6,13 +6,13 @@ import time
 from contextlib import asynccontextmanager
 from typing import Optional, Any
 from pathlib import Path
-from uuid import uuid4
 
 from fastapi import FastAPI, Request, HTTPException, Depends, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, FileResponse
 from pydantic import BaseModel, Field
 import orjson
+import httpx
 
 from app.config import (
     get_settings,
@@ -33,6 +33,8 @@ from providers.router import (
     begin_usage_scope,
     reset_usage_scope,
     drain_usage,
+    set_provider_selection,
+    reset_provider_selection,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -96,7 +98,14 @@ async def token_middleware(request: Request, call_next):
                 status_code=401,
                 content={"detail": "Invalid or missing launch token"},
             )
-    return await call_next(request)
+    provider_token = set_provider_selection(
+        request.headers.get("X-Blox-Provider"),
+        request.headers.get("X-Blox-Model"),
+    )
+    try:
+        return await call_next(request)
+    finally:
+        reset_provider_selection(provider_token)
 
 
 # ---------- Dependencies ----------
@@ -191,11 +200,6 @@ async def upload_resume(
     if not raw_text.strip():
         raise HTTPException(400, "Could not extract text from file")
 
-    # Persist original file with a safe, collision-resistant name
-    safe_name = Path(file.filename or "resume.txt").name
-    dest = RESUMES_DIR / f"upload_{int(time.time())}_{uuid4().hex[:8]}_{safe_name}"
-    dest.write_bytes(data)
-
     # Structured parse
     try:
         canonical = await parse_resume(raw_text)
@@ -213,6 +217,9 @@ async def upload_resume(
         canonical_json=canonical_json,
         raw_text=raw_text,
     )
+    # Associate the private original with its database record for deletion.
+    safe_name = Path(file.filename or "resume.txt").name
+    (RESUMES_DIR / f"resume_{r.id}_{safe_name}").write_bytes(data)
     return {
         "id": r.id,
         "kind": r.kind,
@@ -257,6 +264,18 @@ async def get_resume(resume_id: int, db: AsyncSession = Depends(get_db)):
         "raw_text": r.raw_text,
         "parent_id": r.parent_id,
     }
+
+
+@app.delete("/api/resumes/{resume_id}")
+async def remove_resume(resume_id: int, db: AsyncSession = Depends(get_db)):
+    profile = await crud.get_default_profile(db)
+    resume = await crud.get_resume(db, resume_id)
+    if not resume or resume.profile_id != profile.id:
+        raise HTTPException(404, "Resume not found")
+    await crud.delete_resume(db, resume)
+    for path in RESUMES_DIR.glob(f"resume_{resume_id}_*"):
+        path.unlink(missing_ok=True)
+    return {"ok": True}
 
 
 # ---------- Job Descriptions ----------
@@ -314,6 +333,16 @@ async def get_jd(jd_id: int, db: AsyncSession = Depends(get_db)):
         "raw_text": j.raw_text,
         "parsed": orjson.loads(j.parsed_json) if j.parsed_json else None,
     }
+
+
+@app.delete("/api/jds/{jd_id}")
+async def remove_jd(jd_id: int, db: AsyncSession = Depends(get_db)):
+    profile = await crud.get_default_profile(db)
+    jd = await crud.get_jd(db, jd_id)
+    if not jd or jd.profile_id != profile.id:
+        raise HTTPException(404, "Job description not found")
+    await crud.delete_jd(db, jd)
+    return {"ok": True}
 
 
 # ---------- Match & Tailor ----------
@@ -455,6 +484,16 @@ async def get_session(session_id: int, db: AsyncSession = Depends(get_db)):
     }
 
 
+@app.delete("/api/sessions/{session_id}")
+async def remove_session(session_id: int, db: AsyncSession = Depends(get_db)):
+    profile = await crud.get_default_profile(db)
+    item = await crud.get_session_by_id(db, session_id)
+    if not item or item.profile_id != profile.id:
+        raise HTTPException(404, "Session not found")
+    await crud.delete_session(db, item)
+    return {"ok": True}
+
+
 @app.post("/api/sessions/{session_id}/start")
 async def start_session(session_id: int, db: AsyncSession = Depends(get_db)):
     engine = InterviewEngine(db, session_id)
@@ -506,7 +545,17 @@ async def providers_status():
             ok = await p.is_available()
         except Exception:
             ok = False
-        status.append({"name": p.name, "available": ok})
+        if p.name == "ollama":
+            try:
+                async with httpx.AsyncClient(timeout=2.0) as client:
+                    models = await p._installed_models(client)
+            except Exception:
+                models = []
+            default_model = p.default_model
+        else:
+            models = [p.DEFAULT_MODEL, *getattr(p, "FALLBACK_MODELS", [])]
+            default_model = p.DEFAULT_MODEL
+        status.append({"name": p.name, "available": ok, "models": models, "default_model": default_model})
     return status
 
 
