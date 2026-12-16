@@ -7,6 +7,13 @@ import { ChevronDown, Moon, Sun } from "lucide-react";
 
 type Tab = "resume" | "interview";
 
+const PROVIDER_DEFAULT_MODELS: Record<string, string> = {
+  ollama: "qwen2.5:7b",
+  groq: "llama-3.3-70b-versatile",
+  openrouter: "meta-llama/llama-3.2-3b-instruct:free",
+  gemini: "gemini-2.0-flash",
+};
+
 export default function App() {
   const [tab, setTab] = useState<Tab>("resume");
   const [ready, setReady] = useState(false);
@@ -51,7 +58,14 @@ export default function App() {
         }
       }
       await api.health();
-      const p = await api.providers();
+      const response = await api.providers();
+      // Keep the UI compatible with a sidecar that still returns the older
+      // {name, available} provider shape while its process is being restarted.
+      const p = response.map((item) => {
+        const defaultModel = item.default_model || PROVIDER_DEFAULT_MODELS[item.name] || "default";
+        const models = Array.isArray(item.models) ? item.models : [defaultModel];
+        return { ...item, models, default_model: defaultModel };
+      });
       setProviders(p);
       const saved = providerChoice.provider && p.find((item) => item.name === providerChoice.provider);
       const chosen = saved || p.find((item) => item.available) || p[0];
