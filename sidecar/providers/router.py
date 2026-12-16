@@ -19,6 +19,17 @@ logger = logging.getLogger("blox.providers")
 _usage_scope: ContextVar[Optional[list[dict]]] = ContextVar(
     "blox_usage_scope", default=None
 )
+_provider_selection: ContextVar[tuple[Optional[str], Optional[str]]] = ContextVar(
+    "blox_provider_selection", default=(None, None)
+)
+
+
+def set_provider_selection(provider: Optional[str], model: Optional[str]) -> Token:
+    return _provider_selection.set((provider, model))
+
+
+def reset_provider_selection(token: Token) -> None:
+    _provider_selection.reset(token)
 
 
 def begin_usage_scope() -> Token:
@@ -60,6 +71,9 @@ class ProviderRouter:
         model: Optional[str] = None,
     ) -> GenerateResult:
         errors: list[str] = []
+        selected_provider, selected_model = _provider_selection.get()
+        preferred = preferred or selected_provider
+        model = model or selected_model
         order = self.providers
         if preferred:
             preferred_list = [p for p in self.providers if p.name == preferred]
@@ -76,7 +90,7 @@ class ProviderRouter:
                     schema=schema,
                     temperature=temperature,
                     max_tokens=max_tokens,
-                    model=model,
+                    model=model if not preferred or provider.name == preferred else None,
                 )
                 scope = _usage_scope.get()
                 if scope is not None:

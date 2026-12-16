@@ -61,6 +61,25 @@ async def get_resume(session: AsyncSession, resume_id: int) -> Optional[Resume]:
     return result.scalar_one_or_none()
 
 
+async def delete_resume(session: AsyncSession, resume: Resume) -> None:
+    ids = [resume.id]
+    frontier = [resume.id]
+    while True:
+        result = await session.execute(select(Resume.id).where(Resume.parent_id.in_(frontier)))
+        children = [row[0] for row in result.all()]
+        if not children:
+            break
+        ids.extend(children)
+        frontier = children
+    await session.execute(delete(ResumeRun).where(
+        (ResumeRun.resume_id.in_(ids)) | (ResumeRun.output_resume_id.in_(ids))
+    ))
+    await session.execute(update(InterviewSession).where(
+        InterviewSession.resume_id.in_(ids)
+    ).values(resume_id=None))
+    await session.execute(delete(Resume).where(Resume.id.in_(ids)))
+
+
 # ---------- Job Descriptions ----------
 async def create_jd(
     session: AsyncSession,
@@ -93,6 +112,14 @@ async def list_jds(session: AsyncSession, profile_id: int) -> Sequence[JobDescri
 async def get_jd(session: AsyncSession, jd_id: int) -> Optional[JobDescription]:
     result = await session.execute(select(JobDescription).where(JobDescription.id == jd_id))
     return result.scalar_one_or_none()
+
+
+async def delete_jd(session: AsyncSession, jd: JobDescription) -> None:
+    await session.execute(delete(ResumeRun).where(ResumeRun.jd_id == jd.id))
+    await session.execute(update(InterviewSession).where(
+        InterviewSession.jd_id == jd.id
+    ).values(jd_id=None))
+    await session.delete(jd)
 
 
 # ---------- Resume Runs ----------
@@ -153,6 +180,11 @@ async def get_session_by_id(session: AsyncSession, session_id: int) -> Optional[
         .where(InterviewSession.id == session_id)
     )
     return result.scalar_one_or_none()
+
+
+async def delete_session(session: AsyncSession, item: InterviewSession) -> None:
+    await session.execute(delete(Message).where(Message.session_id == item.id))
+    await session.delete(item)
 
 
 async def list_sessions(session: AsyncSession, profile_id: int, limit: int = 50) -> Sequence[InterviewSession]:

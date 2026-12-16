@@ -38,8 +38,27 @@ export type Message = {
   created_at?: string;
 };
 
+export type ProviderOption = {
+  name: string;
+  available: boolean;
+  models: string[];
+  default_model: string;
+};
+
 let baseUrl = "http://127.0.0.1:8765";
 let token = "";
+let providerSelection: { provider: string; model: string } = (() => {
+  try {
+    return JSON.parse(localStorage.getItem("blox-provider") || "null") || { provider: "", model: "" };
+  } catch {
+    return { provider: "", model: "" };
+  }
+})();
+
+export function setProviderSelection(provider: string, model: string) {
+  providerSelection = { provider, model };
+  localStorage.setItem("blox-provider", JSON.stringify(providerSelection));
+}
 
 /** Call once at app start (Tauri will invoke this after spawning sidecar). */
 export function configureApi(port: number, launchToken: string) {
@@ -83,6 +102,8 @@ export async function discoverSidecar(): Promise<boolean> {
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (token) headers.set("X-Blox-Token", token);
+  if (providerSelection.provider) headers.set("X-Blox-Provider", providerSelection.provider);
+  if (providerSelection.model) headers.set("X-Blox-Model", providerSelection.model);
   if (!(init.body instanceof FormData) && !headers.has("Content-Type") && init.body) {
     headers.set("Content-Type", "application/json");
   }
@@ -98,6 +119,7 @@ export const api = {
   health: () => request<{ status: string }>("/health"),
 
   listResumes: () => request<ResumeSummary[]>("/api/resumes"),
+  deleteResume: (id: number) => request<{ ok: boolean }>(`/api/resumes/${id}`, { method: "DELETE" }),
   getResume: (id: number) => request<any>(`/api/resumes/${id}`),
   uploadResume: async (file: File) => {
     const fd = new FormData();
@@ -108,6 +130,7 @@ export const api = {
     request<any>("/api/resumes/text", { method: "POST", body: JSON.stringify({ text }) }),
 
   listJds: () => request<JDSummary[]>("/api/jds"),
+  deleteJd: (id: number) => request<{ ok: boolean }>(`/api/jds/${id}`, { method: "DELETE" }),
   getJd: (id: number) => request<any>(`/api/jds/${id}`),
   createJd: (text: string, title?: string, company?: string) =>
     request<any>("/api/jds", {
@@ -132,6 +155,7 @@ export const api = {
     }),
 
   listSessions: () => request<SessionSummary[]>("/api/sessions"),
+  deleteSession: (id: number) => request<{ ok: boolean }>(`/api/sessions/${id}`, { method: "DELETE" }),
   createSession: (payload: {
     resume_id?: number;
     jd_id?: number;
@@ -153,6 +177,6 @@ export const api = {
   endSession: (id: number) =>
     request<any>(`/api/sessions/${id}/end`, { method: "POST" }),
 
-  providers: () => request<{ name: string; available: boolean }[]>("/api/providers"),
+  providers: () => request<ProviderOption[]>("/api/providers"),
   usage: () => request<any[]>("/api/usage"),
 };

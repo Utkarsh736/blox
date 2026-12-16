@@ -1,9 +1,9 @@
 import { useState, useEffect, useCallback } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { api, configureApi, discoverSidecar } from "./lib/api";
+import { api, configureApi, discoverSidecar, setProviderSelection, ProviderOption } from "./lib/api";
 import ResumeStudio from "./components/ResumeStudio";
 import InterviewGym from "./components/InterviewGym";
-import { Moon, Sun } from "lucide-react";
+import { ChevronDown, Moon, Sun } from "lucide-react";
 
 type Tab = "resume" | "interview";
 
@@ -11,7 +11,15 @@ export default function App() {
   const [tab, setTab] = useState<Tab>("resume");
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [providers, setProviders] = useState<{ name: string; available: boolean }[]>([]);
+  const [providers, setProviders] = useState<ProviderOption[]>([]);
+  const [providerChoice, setProviderChoice] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("blox-provider") || "null") || { provider: "", model: "" };
+    } catch {
+      return { provider: "", model: "" };
+    }
+  });
+  const [providerMenuOpen, setProviderMenuOpen] = useState(false);
   const [theme, setTheme] = useState<"warm" | "dark">(() => {
     return localStorage.getItem("blox-theme") === "dark" ? "dark" : "warm";
   });
@@ -45,11 +53,37 @@ export default function App() {
       await api.health();
       const p = await api.providers();
       setProviders(p);
+      const saved = providerChoice.provider && p.find((item) => item.name === providerChoice.provider);
+      const chosen = saved || p.find((item) => item.available) || p[0];
+      if (chosen) {
+        const model = saved && chosen.models.includes(providerChoice.model)
+          ? providerChoice.model
+          : chosen.models.includes(chosen.default_model) || chosen.models.length === 0
+            ? chosen.default_model
+            : chosen.models[0];
+        const next = { provider: chosen.name, model };
+        setProviderChoice(next);
+        setProviderSelection(next.provider, next.model);
+      }
       setReady(true);
     } catch (e: any) {
       setError(e.message || "Failed to connect to sidecar");
     }
   }, []);
+
+  const selectedProvider = providers.find((provider) => provider.name === providerChoice.provider);
+  const updateProvider = (name: string) => {
+    const nextProvider = providers.find((provider) => provider.name === name);
+    if (!nextProvider) return;
+    const next = { provider: name, model: nextProvider.models.includes(nextProvider.default_model) || !nextProvider.models.length ? nextProvider.default_model : nextProvider.models[0] };
+    setProviderChoice(next);
+    setProviderSelection(next.provider, next.model);
+  };
+  const updateModel = (model: string) => {
+    const next = { ...providerChoice, model };
+    setProviderChoice(next);
+    setProviderSelection(next.provider, next.model);
+  };
 
   useEffect(() => {
     init();
@@ -104,16 +138,30 @@ export default function App() {
           </nav>
         </div>
         <div className="flex items-center gap-3 text-xs text-muted-foreground">
-          {providers.map((p) => (
-            <span key={p.name} className="flex items-center gap-1">
-              <span
-                className={`w-1.5 h-1.5 rounded-full ${
-                  p.available ? "bg-emerald-500" : "bg-zinc-600"
-                }`}
-              />
-              {p.name}
-            </span>
-          ))}
+          {selectedProvider && (
+            <div className="relative">
+              <button type="button" onClick={() => setProviderMenuOpen(!providerMenuOpen)}
+                className="provider-trigger" aria-expanded={providerMenuOpen} aria-label="Choose AI provider and model">
+                <span className={`provider-dot ${selectedProvider.available ? "is-ready" : ""}`} />
+                <span>{selectedProvider.name}</span><span className="provider-divider" />
+                <span className="max-w-36 truncate">{providerChoice.model}</span><ChevronDown size={14} />
+              </button>
+              {providerMenuOpen && (
+                <div className="provider-menu">
+                  <label>Provider
+                    <select value={providerChoice.provider} onChange={(e) => updateProvider(e.target.value)}>
+                      {providers.map((provider) => <option key={provider.name} value={provider.name}>{provider.name}{provider.available ? " · ready" : " · unavailable"}</option>)}
+                    </select>
+                  </label>
+                  <label>Model
+                    <select value={providerChoice.model} onChange={(e) => updateModel(e.target.value)}>
+                      {(selectedProvider.models.length ? selectedProvider.models : [selectedProvider.default_model]).map((model) => <option key={model} value={model}>{model}</option>)}
+                    </select>
+                  </label>
+                </div>
+              )}
+            </div>
+          )}
           <button
             type="button"
             onClick={() => setTheme(theme === "warm" ? "dark" : "warm")}
