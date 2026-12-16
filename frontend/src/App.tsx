@@ -3,6 +3,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { api, configureApi, discoverSidecar } from "./lib/api";
 import ResumeStudio from "./components/ResumeStudio";
 import InterviewGym from "./components/InterviewGym";
+import { Moon, Sun } from "lucide-react";
 
 type Tab = "resume" | "interview";
 
@@ -11,6 +12,14 @@ export default function App() {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [providers, setProviders] = useState<{ name: string; available: boolean }[]>([]);
+  const [theme, setTheme] = useState<"warm" | "dark">(() => {
+    return localStorage.getItem("blox-theme") === "dark" ? "dark" : "warm";
+  });
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem("blox-theme", theme);
+  }, [theme]);
 
   const init = useCallback(async () => {
     try {
@@ -82,9 +91,9 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      <header className="border-b border-border px-4 h-12 flex items-center justify-between shrink-0">
+      <header className="app-header border-b border-border px-4 h-14 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-6">
-          <span className="font-semibold tracking-tight">blox</span>
+          <span className="brand-mark font-semibold tracking-tight">blox</span>
           <nav className="flex gap-1">
             <TabButton active={tab === "resume"} onClick={() => setTab("resume")}>
               Resume Studio
@@ -105,6 +114,15 @@ export default function App() {
               {p.name}
             </span>
           ))}
+          <button
+            type="button"
+            onClick={() => setTheme(theme === "warm" ? "dark" : "warm")}
+            aria-label={`Switch to ${theme === "warm" ? "dark" : "warm"} theme`}
+            title={`Switch to ${theme === "warm" ? "dark" : "warm"} theme`}
+            className="theme-toggle ml-1"
+          >
+            {theme === "warm" ? <Moon size={16} /> : <Sun size={16} />}
+          </button>
         </div>
       </header>
 
