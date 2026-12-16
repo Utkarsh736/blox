@@ -3,6 +3,12 @@ import { api, SessionSummary, ResumeSummary, JDSummary } from "../lib/api";
 
 const ROUNDS = ["hr", "technical", "coding", "system_design"] as const;
 const DIFFS = ["easy", "medium", "hard"] as const;
+const ROUND_LABELS: Record<(typeof ROUNDS)[number], string> = {
+  hr: "HR interview",
+  technical: "Technical questions",
+  coding: "Coding exercise",
+  system_design: "System design",
+};
 
 export default function InterviewGym() {
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
@@ -151,22 +157,24 @@ export default function InterviewGym() {
       {/* Main */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Setup bar */}
-        <div className="p-3 border-b border-border flex flex-wrap gap-2 items-center text-sm">
+        <div className="p-3 border-b border-border flex flex-wrap gap-2 items-center text-sm bg-card/50">
           <select
             value={round}
             onChange={(e) => setRound(e.target.value)}
-            className="bg-muted border border-border rounded px-2 py-1"
+            aria-label="Interview round"
+            className="interview-select"
           >
             {ROUNDS.map((r) => (
               <option key={r} value={r}>
-                {r}
+                {ROUND_LABELS[r]}
               </option>
             ))}
           </select>
           <select
             value={mode}
             onChange={(e) => setMode(e.target.value as any)}
-            className="bg-muted border border-border rounded px-2 py-1"
+            aria-label="Interview mode"
+            className="interview-select"
           >
             <option value="text">Text</option>
             <option value="voice">Voice (soon)</option>
@@ -174,7 +182,8 @@ export default function InterviewGym() {
           <select
             value={diff}
             onChange={(e) => setDiff(e.target.value)}
-            className="bg-muted border border-border rounded px-2 py-1"
+            aria-label="Difficulty"
+            className="interview-select"
           >
             {DIFFS.map((d) => (
               <option key={d} value={d}>
@@ -185,7 +194,8 @@ export default function InterviewGym() {
           <select
             value={resumeId}
             onChange={(e) => setResumeId(e.target.value === "" ? "" : Number(e.target.value))}
-            className="bg-muted border border-border rounded px-2 py-1 max-w-[140px]"
+            aria-label="Resume for interview"
+            className="interview-select max-w-[190px]"
           >
             <option value="">No resume</option>
             {resumes.map((r) => (
@@ -197,7 +207,8 @@ export default function InterviewGym() {
           <select
             value={jdId}
             onChange={(e) => setJdId(e.target.value === "" ? "" : Number(e.target.value))}
-            className="bg-muted border border-border rounded px-2 py-1 max-w-[140px]"
+            aria-label="Job description for interview"
+            className="interview-select max-w-[190px]"
           >
             <option value="">No JD</option>
             {jds.map((j) => (
