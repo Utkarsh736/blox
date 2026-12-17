@@ -19,6 +19,8 @@ export default function InterviewGym() {
   const [scoreOpen, setScoreOpen] = useState(true);
   const [answer, setAnswer] = useState("");
   const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState("");
+  const [retryLoadId, setRetryLoadId] = useState<number | null>(null);
   const [setupOpen, setSetupOpen] = useState(true);
   const [historyOpen, setHistoryOpen] = useState(true);
 
@@ -41,12 +43,16 @@ export default function InterviewGym() {
   useEffect(() => { chatEnd.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, score]);
 
   const loadSession = async (id: number) => {
+    setActionError(""); setRetryLoadId(null);
     setBusy(true);
     try {
       const s = await api.getSession(id);
       setActiveId(id); setMessages(s.messages || []); setStatus(s.status); setScore(s.score || null);
       setScoreOpen(Boolean(s.score)); setSetupOpen(false);
-    } catch (error: any) { setStatus(error.message); }
+    } catch (error: any) {
+      setActionError(`Could not load this interview: ${error.message || "Please try again."}`);
+      setRetryLoadId(id);
+    }
     finally { setBusy(false); }
   };
 
@@ -70,15 +76,19 @@ export default function InterviewGym() {
   const submitAnswer = async () => {
     if (!activeId || !answer.trim() || busy) return;
     const content = answer.trim();
-    setMessages((current) => [...current, { role: "candidate", content }]);
-    setAnswer(""); setBusy(true); setStatus("Interviewer is thinking…");
+    setActionError(""); setRetryLoadId(null); setBusy(true); setStatus("Interviewer is thinking…");
     try {
       const res = await api.answerSession(activeId, content);
+      setMessages((current) => [...current, { role: "candidate", content }]);
+      setAnswer("");
       if (res.message) setMessages((current) => [...current, { role: "interviewer", content: res.message.content }]);
       setStatus(res.status);
       if (res.score) { setScore(res.score); setScoreOpen(true); }
       if (res.status === "completed") await refreshSessions();
-    } catch (error: any) { setStatus(error.message); }
+    } catch (error: any) {
+      setActionError(`Could not send your answer: ${error.message || "Please try again."}`);
+      setStatus("");
+    }
     finally { setBusy(false); }
   };
 
@@ -126,6 +136,10 @@ export default function InterviewGym() {
       </aside>}
 
       <section className="interview-main">
+        {actionError && <div className="conversation-error" role="alert">
+          <span>{actionError}</span>
+          {retryLoadId !== null && <button type="button" onClick={() => loadSession(retryLoadId)} disabled={busy}>Retry</button>}
+        </div>}
         <div className="interview-toolbar">
           {!historyOpen && <button className="icon-button history-expand" onClick={() => setHistoryOpen(true)} aria-label="Expand session history"><MessageSquare size={16} /></button>}
           <div className="toolbar-title"><span>{activeSession ? ROUND_LABELS[activeSession.round_type as keyof typeof ROUND_LABELS] || activeSession.round_type : "Interview practice"}</span>

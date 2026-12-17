@@ -205,6 +205,8 @@ select option {
 .voice-button:disabled { cursor: not-allowed; opacity: .5; }
 .send-button { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
 .conversation-status { width: min(100%, 850px); margin: 0 auto 8px; color: #a24736; font-size: 11px; }
+.conversation-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border: 1px solid #e8b4aa; border-radius: 8px; background: #fff5f2; color: #8d3528; font-size: 12px; }
+.conversation-error button { flex: none; border: 0; border-radius: 5px; padding: 5px 10px; background: #8d3528; color: white; cursor: pointer; font: inherit; }
 .round-complete { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; color: hsl(var(--muted-foreground)); font-size: 12px; }
 .score-panel { width: min(100% - 48px, 850px); margin: 4px auto 18px; border: 1px solid hsl(var(--border)); border-radius: 9px; background: hsl(var(--card)); }
 .score-heading { display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 14px; border: 0; background: transparent; text-align: left; font-weight: 600; }
