@@ -9,9 +9,9 @@ type Tab = "resume" | "interview";
 
 const PROVIDER_DEFAULT_MODELS: Record<string, string> = {
   ollama: "qwen2.5:7b",
-  groq: "llama-3.3-70b-versatile",
-  openrouter: "meta-llama/llama-3.2-3b-instruct:free",
-  gemini: "gemini-2.0-flash",
+  groq: "openai/gpt-oss-120b",
+  openrouter: "openrouter/free",
+  gemini: "gemini-3.5-flash-lite",
 };
 
 export default function App() {

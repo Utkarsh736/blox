@@ -12,8 +12,8 @@ from app.config import get_settings
 
 class GeminiProvider(LLMProvider):
     name = "gemini"
-    DEFAULT_MODEL = "gemini-2.0-flash"
-    FALLBACK_MODELS = ["gemini-1.5-flash", "gemini-2.0-flash-lite"]
+    DEFAULT_MODEL = "gemini-3.5-flash-lite"
+    FALLBACK_MODELS: list[str] = []
 
     def __init__(self) -> None:
         self.settings = get_settings()

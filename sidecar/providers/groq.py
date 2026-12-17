@@ -12,9 +12,9 @@ from app.config import get_settings
 
 class GroqProvider(LLMProvider):
     name = "groq"
-    # Free tier friendly models
-    DEFAULT_MODEL = "llama-3.3-70b-versatile"
-    FALLBACK_MODELS = ["llama-3.1-8b-instant", "gemma2-9b-it"]
+    # Models currently listed on Groq's free plan.
+    DEFAULT_MODEL = "openai/gpt-oss-120b"
+    FALLBACK_MODELS = ["openai/gpt-oss-20b", "qwen/qwen3.8-27b"]
 
     def __init__(self) -> None:
         self.settings = get_settings()

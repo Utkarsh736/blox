@@ -12,13 +12,10 @@ from app.config import get_settings
 
 class OpenRouterProvider(LLMProvider):
     name = "openrouter"
-    # Free models (as of late 2025 / 2026 — names may shift)
-    DEFAULT_MODEL = "meta-llama/llama-3.2-3b-instruct:free"
-    FALLBACK_MODELS = [
-        "google/gemma-2-9b-it:free",
-        "microsoft/phi-3-mini-128k-instruct:free",
-        "qwen/qwen-2-7b-instruct:free",
-    ]
+    # Let OpenRouter choose an eligible free model so this stays current as
+    # its catalog of free model IDs changes.
+    DEFAULT_MODEL = "openrouter/free"
+    FALLBACK_MODELS: list[str] = []
 
     def __init__(self) -> None:
         self.settings = get_settings()
